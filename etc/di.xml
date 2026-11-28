@@ -13,7 +13,7 @@
 
     <type name="Yireo\CacheDebugger\Console\Command\ListEntriesByTag">
         <arguments>
-            <argument name="cache" xsi:type="object">Magento\Framework\App\Cache\Proxy</argument>
+            <argument name="cacheFrontendPool" xsi:type="object">Magento\Framework\App\Cache\Frontend\Pool\Proxy</argument>
         </arguments>
     </type>
 </config>

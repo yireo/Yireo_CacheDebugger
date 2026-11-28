@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Yireo\CacheDebugger\Console\Command;
 
-use Magento\Framework\App\CacheInterface;
+use Magento\Framework\App\Cache\Frontend\Pool;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -15,7 +15,7 @@ use Exception;
 class ListEntriesByTag extends Command
 {
     public function __construct(
-        private readonly CacheInterface $cache,
+        private readonly Pool $cacheFrontendPool,
         ?string $name = null
     ) {
         parent::__construct($name);
@@ -56,13 +56,16 @@ class ListEntriesByTag extends Command
         }
 
         try {
-            $cacheIds = $this->cache->getFrontend()->getLowLevelFrontend()
-                ->getIdsMatchingTags([strtoupper($cacheTag)]);
+            $cacheIds = [];
+            foreach ($this->cacheFrontendPool as $cacheFrontend) {
+                $cacheIds[] = $cacheFrontend->getLowLevelFrontend()->getIdsMatchingTags([strtoupper($cacheTag)]);
+            }
         } catch (Exception $exception) {
             $output->writeln('<error>' . $exception->getMessage() . '</error>');
             return Command::FAILURE;
         }
 
+        $cacheIds = array_values(array_unique(array_merge(...$cacheIds)));
         if ((int)$limit > 0) {
             $cacheIds = array_slice($cacheIds, 0, (int)$limit);
         }
