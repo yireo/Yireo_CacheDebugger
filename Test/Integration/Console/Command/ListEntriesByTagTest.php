@@ -19,6 +19,8 @@ class ListEntriesByTagTest extends TestCase
 {
     private const TAG = 'YIREO_CACHEDEBUGGER_TEST';
 
+    private const CLEANING_MODE_MATCHING_ANY_TAG = 'matchingAnyTag';
+
     private CacheInterface $cache;
 
     protected function setUp(): void
@@ -29,7 +31,7 @@ class ListEntriesByTagTest extends TestCase
     protected function tearDown(): void
     {
         $this->cache->clean([self::TAG]);
-        $this->getPageCacheFrontend()->clean(\Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG, [self::TAG]);
+        $this->getPageCacheFrontend()->clean(self::CLEANING_MODE_MATCHING_ANY_TAG, [self::TAG]);
     }
 
     public function testCommandIsRegistered(): void
