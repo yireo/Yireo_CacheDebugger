@@ -58,7 +58,10 @@ class ListEntriesByTag extends Command
         try {
             $cacheIds = [];
             foreach ($this->cacheFrontendPool as $cacheFrontend) {
-                $cacheIds[] = $cacheFrontend->getLowLevelFrontend()->getIdsMatchingTags([strtoupper($cacheTag)]);
+                $cacheIds[] = array_filter(
+                    $cacheFrontend->getLowLevelFrontend()->getIdsMatchingTags([strtoupper($cacheTag)]),
+                    fn ($cacheId) => (bool)$cacheFrontend->test((string)$cacheId)
+                );
             }
         } catch (Exception $exception) {
             $output->writeln('<error>' . $exception->getMessage() . '</error>');

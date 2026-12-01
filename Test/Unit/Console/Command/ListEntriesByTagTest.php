@@ -140,6 +140,24 @@ class ListEntriesByTagTest extends TestCase
         ];
     }
 
+    public function testStaleEntriesAreNotListed(): void
+    {
+        $commandTester = $this->getCommandTester([['A', 'B'], ['C']], null, ['B', 'C']);
+        $commandTester->execute(['tag' => 'foo']);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame(['A'], $this->getLines($commandTester));
+    }
+
+    public function testLimitIsAppliedAfterRemovingStaleEntries(): void
+    {
+        $commandTester = $this->getCommandTester([['A', 'B', 'C']], null, ['A']);
+        $commandTester->execute(['tag' => 'foo', '--limit' => '1']);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame(['B'], $this->getLines($commandTester));
+    }
+
     public function testNoMatchingEntriesGivesEmptyOutput(): void
     {
         $commandTester = $this->getCommandTester([[], []]);
@@ -161,8 +179,11 @@ class ListEntriesByTagTest extends TestCase
         $this->assertStringContainsString('Backend down', $commandTester->getDisplay());
     }
 
-    private function getCommandTester(array $idsPerFrontend, ?array $expectedTags = null): CommandTester
-    {
+    private function getCommandTester(
+        array $idsPerFrontend,
+        ?array $expectedTags = null,
+        array $staleIds = []
+    ): CommandTester {
         $lowLevelFrontends = [];
         foreach ($idsPerFrontend as $ids) {
             $lowLevelFrontend = $this->createMock(Core::class);
@@ -175,16 +196,19 @@ class ListEntriesByTagTest extends TestCase
             $lowLevelFrontends[] = $lowLevelFrontend;
         }
 
-        return new CommandTester(new ListEntriesByTag($this->getCacheFrontendPool($lowLevelFrontends)));
+        return new CommandTester(new ListEntriesByTag($this->getCacheFrontendPool($lowLevelFrontends, $staleIds)));
     }
 
-    private function getCacheFrontendPool(array $lowLevelFrontends): Pool
+    private function getCacheFrontendPool(array $lowLevelFrontends, array $staleIds = []): Pool
     {
         $frontends = [];
         $frontendSettings = [];
         foreach ($lowLevelFrontends as $index => $lowLevelFrontend) {
             $frontend = $this->createMock(FrontendInterface::class);
             $frontend->method('getLowLevelFrontend')->willReturn($lowLevelFrontend);
+            $frontend->method('test')->willReturnCallback(
+                fn (string $cacheId) => in_array($cacheId, $staleIds, true) ? false : 1
+            );
             $frontends[] = $frontend;
             $frontendSettings[$index === 0 ? Pool::DEFAULT_FRONTEND_ID : 'frontend' . $index] = [];
         }

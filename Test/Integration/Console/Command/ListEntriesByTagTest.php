@@ -30,8 +30,21 @@ class ListEntriesByTagTest extends TestCase
 
     protected function tearDown(): void
     {
+        foreach (Bootstrap::getObjectManager()->get(Pool::class) as $cacheFrontend) {
+            $cacheFrontend->getLowLevelFrontend()->clean(self::CLEANING_MODE_MATCHING_ANY_TAG, [self::TAG]);
+        }
+    }
+
+    public function testEntriesCleanedByTagAreNotListed(): void
+    {
+        $this->cache->save('foo', 'yireo_cachedebugger_test_1', [self::TAG]);
         $this->cache->clean([self::TAG]);
-        $this->getPageCacheFrontend()->clean(self::CLEANING_MODE_MATCHING_ANY_TAG, [self::TAG]);
+
+        $commandTester = $this->getCommandTester();
+        $commandTester->execute(['tag' => self::TAG]);
+
+        $this->assertSame(Command::SUCCESS, $commandTester->getStatusCode());
+        $this->assertSame('', $commandTester->getDisplay());
     }
 
     public function testCommandIsRegistered(): void
