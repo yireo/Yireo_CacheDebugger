@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 10 December 2026
+### Fixed
+- Cache entries of all cache frontends, including the full page cache, are now listed instead of only the default cache frontend
+- Entries that were already removed from Redis are no longer listed when they remain in the Redis tag set after cleaning by tag
+
 ## [1.0.0] - 27 November 2026
 ### Added
 - CLI command `cache:debug:list-by-tag <tag>` that lists all cache entry IDs carrying a given cache tag
