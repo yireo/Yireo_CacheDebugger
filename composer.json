@@ -10,6 +10,7 @@
         "symfony/console": "^5.0|^6.0|^7.0"
     },
     "require-dev": {
+        "loki/magento2-functional-tests": "@dev",
         "phpunit/phpunit": "^9.5|^10.5",
         "yireo/magento2-integration-test-helper": "~0.0"
     },
