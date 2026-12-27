@@ -12,6 +12,7 @@ use Magento\Framework\Cache\Backend\Database;
 use Magento\Framework\Cache\Core;
 use Magento\Framework\Cache\FrontendInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Exception\RuntimeException;
@@ -234,6 +235,7 @@ class ListEntriesByTagTest extends TestCase
 
         $adapterNamespace = 'Magento\Framework\Cache\Frontend\Adapter\SymfonyAdapters\\';
         foreach (['FilesystemTagAdapter', 'RedisTagAdapter', 'GenericTagAdapter'] as $adapterName) {
+            /** @var Stub $adapter */
             $adapter = $this->createStub($adapterNamespace . $adapterName);
             $adapter->method('getIdsMatchingTags')->willReturn(['LIVE']);
             $lowLevel = new $frontendClass(
