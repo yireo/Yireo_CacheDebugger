@@ -8,6 +8,7 @@ use Exception;
 use Magento\Framework\App\Cache\Frontend\Factory;
 use Magento\Framework\App\Cache\Frontend\Pool;
 use Magento\Framework\App\DeploymentConfig;
+use Magento\Framework\Cache\Backend\Database;
 use Magento\Framework\Cache\Core;
 use Magento\Framework\Cache\FrontendInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,7 +22,7 @@ class ListEntriesByTagTest extends TestCase
 {
     public function testConfiguration(): void
     {
-        $command = new ListEntriesByTag($this->createMock(Pool::class));
+        $command = new ListEntriesByTag($this->createStub(Pool::class));
 
         $this->assertSame('cache:debug:list-by-tag', $command->getName());
         $this->assertSame('List caching entries by tag', $command->getDescription());
@@ -37,7 +38,7 @@ class ListEntriesByTagTest extends TestCase
 
     public function testMissingTagThrowsException(): void
     {
-        $commandTester = new CommandTester(new ListEntriesByTag($this->createMock(Pool::class)));
+        $commandTester = new CommandTester(new ListEntriesByTag($this->createStub(Pool::class)));
 
         $this->expectException(RuntimeException::class);
         $commandTester->execute([]);
@@ -53,10 +54,11 @@ class ListEntriesByTagTest extends TestCase
         $cacheFrontendPool->expects($this->never())->method('rewind');
 
         $commandTester = new CommandTester(new ListEntriesByTag($cacheFrontendPool));
-        $commandTester->execute(['tag' => $tag]);
+        $commandTester->execute(['tag' => $tag], ['capture_stderr_separately' => true]);
 
         $this->assertSame(Command::INVALID, $commandTester->getStatusCode());
-        $this->assertStringContainsString('Invalid cache tag', $commandTester->getDisplay());
+        $this->assertSame('', $commandTester->getDisplay());
+        $this->assertStringContainsString('Invalid cache tag', $commandTester->getErrorOutput());
     }
 
     public static function getInvalidTags(): array
@@ -81,10 +83,11 @@ class ListEntriesByTagTest extends TestCase
         $cacheFrontendPool->expects($this->never())->method('rewind');
 
         $commandTester = new CommandTester(new ListEntriesByTag($cacheFrontendPool));
-        $commandTester->execute(['tag' => 'foo', '--limit' => $limit]);
+        $commandTester->execute(['tag' => 'foo', '--limit' => $limit], ['capture_stderr_separately' => true]);
 
         $this->assertSame(Command::INVALID, $commandTester->getStatusCode());
-        $this->assertStringContainsString('Invalid limit', $commandTester->getDisplay());
+        $this->assertSame('', $commandTester->getDisplay());
+        $this->assertStringContainsString('Invalid limit', $commandTester->getErrorOutput());
     }
 
     public static function getInvalidLimits(): array
@@ -170,13 +173,102 @@ class ListEntriesByTagTest extends TestCase
     public function testCacheBackendErrorIsReported(): void
     {
         $lowLevelFrontend = $this->createMock(Core::class);
-        $lowLevelFrontend->method('getIdsMatchingTags')->willThrowException(new Exception('Backend down'));
+        $lowLevelFrontend->method('getBackend')->willReturn($this->getTagBackend());
+        $lowLevelFrontend->expects($this->once())->method('getIdsMatchingTags')
+            ->willThrowException(new Exception('Private connection details'));
 
-        $commandTester = new CommandTester(new ListEntriesByTag($this->getCacheFrontendPool([$lowLevelFrontend])));
-        $commandTester->execute(['tag' => 'foo']);
+        $this->assertIncompleteLookup($lowLevelFrontend, 'Cache lookup failed for frontend "frontend1".');
+    }
+
+    public function testUnsupportedFrontendDoesNotProducePartialResults(): void
+    {
+        $lowLevelFrontend = $this->createStub(Core::class);
+        $lowLevelFrontend->method('getBackend')->willReturn($this->createStub(Database::class));
+        $lowLevelFrontend->method('getIdsMatchingTags')->willReturn([]);
+
+        $this->assertIncompleteLookup($lowLevelFrontend, 'Cache frontend "frontend1" does not support tag lookup.');
+    }
+
+    public function testLookupWithoutABackendCapabilityDoesNotSucceed(): void
+    {
+        $frontend = new class {
+            public function getIdsMatchingTags(array $tags): array
+            {
+                return [];
+            }
+        };
+        $this->assertIncompleteLookup($frontend, 'Cache frontend "frontend1" does not support tag lookup.');
+    }
+
+    public function testLegacyBackendAdvertisingTagLookupKeepsWorking(): void
+    {
+        $backend = $this->createStub(Database::class);
+        $backend->method('getCapabilities')->willReturn(['tags' => true]);
+        $lowLevel = $this->createStub(Core::class);
+        $lowLevel->method('getBackend')->willReturn($backend);
+        $lowLevel->method('getIdsMatchingTags')->willReturn(['LIVE']);
+        $tester = new CommandTester(new ListEntriesByTag($this->getCacheFrontendPool([$lowLevel])));
+
+        $this->assertSame(Command::SUCCESS, $tester->execute(['tag' => 'FOO']));
+        $this->assertSame('LIVE' . PHP_EOL, $tester->getDisplay());
+    }
+
+    public function testPoolInitializationFailureIsReportedWithoutConnectionDetails(): void
+    {
+        $pool = $this->createMock(Pool::class);
+        $pool->expects($this->once())->method('rewind')->willThrowException(new Exception('Private connection details'));
+        $tester = new CommandTester(new ListEntriesByTag($pool));
+        $tester->execute(['tag' => 'FOO'], ['capture_stderr_separately' => true]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertSame('', $tester->getDisplay());
+        $this->assertSame('Could not open Magento cache frontends.' . PHP_EOL, $tester->getErrorOutput());
+    }
+
+    public function testSymfonyTagLookupRequiresAnEnumeratingAdapter(): void
+    {
+        $frontendClass = 'Magento\Framework\Cache\Frontend\Adapter\Symfony\LowLevelFrontend';
+        if (!class_exists($frontendClass)) {
+            $this->markTestSkipped('Magento uses the legacy cache frontend.');
+        }
+
+        $adapterNamespace = 'Magento\Framework\Cache\Frontend\Adapter\SymfonyAdapters\\';
+        foreach (['FilesystemTagAdapter', 'RedisTagAdapter', 'GenericTagAdapter'] as $adapterName) {
+            $adapter = $this->createStub($adapterNamespace . $adapterName);
+            $adapter->method('getIdsMatchingTags')->willReturn(['LIVE']);
+            $lowLevel = new $frontendClass(
+                $this->createStub(\Psr\Cache\CacheItemPoolInterface::class),
+                $this->createStub(FrontendInterface::class),
+                $adapter,
+                'test_'
+            );
+            $tester = new CommandTester(new ListEntriesByTag($this->getCacheFrontendPool([$lowLevel])));
+            $tester->execute(['tag' => 'FOO'], ['capture_stderr_separately' => true]);
+
+            if ($adapterName === 'GenericTagAdapter') {
+                $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+                $this->assertSame('', $tester->getDisplay());
+                $this->assertStringContainsString('does not support tag lookup', $tester->getErrorOutput());
+            } else {
+                $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+                $this->assertSame('LIVE' . PHP_EOL, $tester->getDisplay());
+                $this->assertSame('', $tester->getErrorOutput());
+            }
+        }
+    }
+
+    private function assertIncompleteLookup(object $secondFrontend, string $diagnostic): void
+    {
+        $firstFrontend = $this->createStub(Core::class);
+        $firstFrontend->method('getBackend')->willReturn($this->getTagBackend());
+        $firstFrontend->method('getIdsMatchingTags')->willReturn(['LIVE']);
+        $pool = $this->getCacheFrontendPool([$firstFrontend, $secondFrontend]);
+        $commandTester = new CommandTester(new ListEntriesByTag($pool));
+        $commandTester->execute(['tag' => 'foo', '--limit' => '1'], ['capture_stderr_separately' => true]);
 
         $this->assertSame(Command::FAILURE, $commandTester->getStatusCode());
-        $this->assertStringContainsString('Backend down', $commandTester->getDisplay());
+        $this->assertSame('', $commandTester->getDisplay());
+        $this->assertSame($diagnostic . PHP_EOL, $commandTester->getErrorOutput());
     }
 
     private function getCommandTester(
@@ -187,6 +279,7 @@ class ListEntriesByTagTest extends TestCase
         $lowLevelFrontends = [];
         foreach ($idsPerFrontend as $ids) {
             $lowLevelFrontend = $this->createMock(Core::class);
+            $lowLevelFrontend->method('getBackend')->willReturn($this->getTagBackend());
             $invocation = $lowLevelFrontend->expects($this->once())->method('getIdsMatchingTags');
             if ($expectedTags !== null) {
                 $invocation->with($expectedTags);
@@ -204,7 +297,7 @@ class ListEntriesByTagTest extends TestCase
         $frontends = [];
         $frontendSettings = [];
         foreach ($lowLevelFrontends as $index => $lowLevelFrontend) {
-            $frontend = $this->createMock(FrontendInterface::class);
+            $frontend = $this->createStub(FrontendInterface::class);
             $frontend->method('getLowLevelFrontend')->willReturn($lowLevelFrontend);
             $frontend->method('test')->willReturnCallback(
                 fn (string $cacheId) => in_array($cacheId, $staleIds, true) ? false : 1
@@ -213,14 +306,21 @@ class ListEntriesByTagTest extends TestCase
             $frontendSettings[$index === 0 ? Pool::DEFAULT_FRONTEND_ID : 'frontend' . $index] = [];
         }
 
-        $factory = $this->createMock(Factory::class);
-        $factory->method('create')->willReturnOnConsecutiveCalls(...$frontends);
+        $factory = $this->createStub(Factory::class);
+        $factory->method('create')->willReturn(...$frontends);
 
-        return new Pool($this->createMock(DeploymentConfig::class), $factory, $frontendSettings);
+        return new Pool($this->createStub(DeploymentConfig::class), $factory, $frontendSettings);
     }
 
     private function getLines(CommandTester $commandTester): array
     {
         return array_values(array_filter(explode(PHP_EOL, $commandTester->getDisplay())));
+    }
+
+    private function getTagBackend(): Database
+    {
+        $backend = $this->createStub(Database::class);
+        $backend->method('getCapabilities')->willReturn(['tags' => true]);
+        return $backend;
     }
 }

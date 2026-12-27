@@ -1,7 +1,7 @@
 {
     "name": "yireo/module-cache-debugger",
     "version": "1.0.1",
-    "description": "N/A",
+    "description": "List live Magento cache entry IDs by tag from the command line.",
     "type": "magento2-module",
     "require": {
         "ext-pcre": "*",
@@ -10,8 +10,10 @@
         "symfony/console": "^5.0|^6.0|^7.0"
     },
     "require-dev": {
+        "giorgiosironi/eris": "^1.0",
         "loki/magento2-functional-tests": "@dev",
         "phpunit/phpunit": "^9.5|^10.5",
+        "psr/cache": "^1.0|^2.0|^3.0",
         "yireo/magento2-integration-test-helper": "~0.0"
     },
     "license": "OSL-3.0",
