@@ -1,6 +1,6 @@
 {
     "name": "yireo/module-cache-debugger",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": "List live Magento cache entry IDs by tag from the command line.",
     "type": "magento2-module",
     "require": {
