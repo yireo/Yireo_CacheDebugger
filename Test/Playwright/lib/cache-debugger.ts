@@ -93,6 +93,8 @@ export async function openHomepage(page: Page, theme: Theme) {
 
     const themePath = '/frontend/' + (theme === 'hyva' ? HYVA_THEME : LUMA_THEME) + '/';
     expect(await page.content(), `Homepage is rendered with theme ${themePath}`).toContain(themePath);
+
+    return response!;
 }
 
 /**
@@ -132,7 +134,9 @@ export function defineCacheDebuggerTests(theme: Theme) {
             runMagentoSuccessfully(['cache:clean', 'full_page']);
             expect(listByTag(FPC_TAG)).toEqual([]);
 
-            await openHomepage(page, theme);
+            const response = await openHomepage(page, theme);
+            const tags = response.headers()['x-magento-tags'] ?? '';
+            test.skip(tags.trim().toUpperCase() === FPC_TAG.toUpperCase(), `Homepage is not stored by the full page cache (X-Magento-Tags: ${tags})`);
 
             expect(listByTag(FPC_TAG).length).toBeGreaterThan(0);
         } finally {
