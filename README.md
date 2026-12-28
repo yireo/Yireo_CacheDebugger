@@ -1,5 +1,17 @@
 # Yireo Cache Debugger
 
+<!-- badges.specs.start -->
+<div class="github-specs-badges">
+
+![Magento version](https://img.shields.io/badge/Magento-2.4.6%20%7C%202.4.9-orange)
+![PHP version](https://img.shields.io/badge/PHP-8.2%E2%80%938.5-777BB4)
+![License](https://img.shields.io/badge/License-OSL--3.0-blue)
+![Latest Version](https://img.shields.io/packagist/v/yireo/module-cache-debugger)
+
+</div>
+<!-- badges.specs.end -->
+
+
 Use this Magento 2 module to list live cache entry IDs associated with a tag. It searches Magento's configured cache frontends, including the default cache and the built-in full-page cache. It does not print cache values or flush the cache.
 
 ## Installation
